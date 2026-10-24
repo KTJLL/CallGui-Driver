@@ -8,6 +8,7 @@
 
 # === 编译生成的临时文件 ===
 *.log
+driver.nativecodeanalysis.xml
 
 # ===头文件目录===
 includes
