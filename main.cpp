@@ -295,7 +295,7 @@ NTSTATUS DispatchQueryObjectTableData(PVOID outputBuffer, ULONG outputLength, PI
 	}
 	ULONG CountOfTypes = *(PULONG)((ULONG64)ObpTypeObjectType + 0x2c);
 	
-	SIZE_T size = sizeof(QUERY_OBJECT_TYPE_INFORMATION) - sizeof(WCHAR) * 24 + sizeof(WCHAR) * CountOfTypes * 24;
+	SIZE_T size = sizeof(QUERY_OBJECT_TYPE_INFORMATION) + (CountOfTypes-1) * sizeof(OBJECT_TYPE_INFORMATION);
 	DbgPrint("Size: %d \n", size);
 	
 	if (outputLength < size){
@@ -312,23 +312,28 @@ NTSTATUS DispatchQueryObjectTableData(PVOID outputBuffer, ULONG outputLength, PI
 	
 	ULONG WritingCount = 0;
 	for(int i=2;i<CountOfTypes+2 && i<0x100;i++){
-		ULONG64 pObjectType = ((ULONG64*)ObTypeIndexTable)[i];
+		POBJECT_TYPE* pObjectType = &((POBJECT_TYPE*)ObTypeIndexTable)[i];
 		if(!pObjectType || !MmIsAddressValid((PVOID)pObjectType)){
 			continue;
 		}
-		PVOID ObjectType = *(PVOID*)pObjectType;
+		POBJECT_TYPE ObjectType = *(POBJECT_TYPE*)pObjectType;
 		if(!pObjectType || !MmIsAddressValid((PVOID)pObjectType)){
 			continue;
 		}
-		UNICODE_STRING ObjectName = *(PUNICODE_STRING)((ULONG64)ObjectType + 0x10);
-		if((ObjectName.Length >> 1) < 24 && ObjectName.Buffer){
-			memcpy(&poinf->names[WritingCount], ObjectName.Buffer, ObjectName.Length * sizeof(WCHAR));
+		UNICODE_STRING* ObjectName = &ObjectType->Name;
+		if((ObjectName->Length >> 1) < 24 && ObjectName->Buffer){
+			memcpy(poinf->infos[WritingCount].Name, ObjectName->Buffer, ObjectName->Length * sizeof(WCHAR));
 		} else {
 			WritingCount ++;
-			DbgPrint("Buffer invalid: 0x%llX %d", ObjectName.Buffer, ObjectName.Length);
+			DbgPrint("Buffer invalid: 0x%llX %d", ObjectName->Buffer, ObjectName->Length);
 			continue;
 		}
 		DbgPrint("Name: %wZ\n", &ObjectName);
+
+		memcpy(&poinf->infos[WritingCount].ObjectProcedures, &ObjectType->TypeInfo.DumpProcedure, sizeof(ULONG64)*8);
+		poinf->infos[WritingCount].TotalNumberOfHandles = ObjectType->TotalNumberOfHandles;
+		poinf->infos[WritingCount].TotalNumberOfObjects = ObjectType->TotalNumberOfObjects;
+
 		WritingCount ++;
 	}
 	

@@ -454,9 +454,16 @@ typedef struct _QUERY_SSSDT_INFORMATION{
 	ULONG64 Addrs[1];
 } QUERY_SSSDT_INFORMATION, *PQUERY_SSSDT_INFORMATION;
 
+typedef struct _OBJECT_TYPE_INFORMATION{
+	WCHAR Name[24];
+    ULONG TotalNumberOfObjects;
+    ULONG TotalNumberOfHandles;
+	ULONG64 ObjectProcedures[8];
+} OBJECT_TYPE_INFORMATION, *POBJECT_TYPE_INFORMATION;
+
 typedef struct _QUERY_OBJECT_TYPE_INFORMATION{
 	ULONG64 numberOfObjectTypes;
-	WCHAR names[1][24];
+	OBJECT_TYPE_INFORMATION infos[1];
 } QUERY_OBJECT_TYPE_INFORMATION, *PQUERY_OBJECT_TYPE_INFORMATION;
 
 typedef struct _CALLBACK_INFORMATION{
@@ -476,6 +483,57 @@ typedef struct _SERVICE_DESCRIPTOR_TABLE {
     ULONG NumberOfServices;
     PUCHAR ParamTableBase;
 } SERVICE_DESCRIPTOR_TABLE, *PSERVICE_DESCRIPTOR_TABLE;
+
+#pragma pack(push, 8)
+
+typedef struct _GENERIC_MAPPING_FLAT {
+    ULONG GenericRead;              // 0x00
+    ULONG GenericWrite;             // 0x04
+    ULONG GenericExecute;           // 0x08
+    ULONG GenericAll;               // 0x0c
+} GENERIC_MAPPING_FLAT, *PGENERIC_MAPPING_FLAT;   // size 0x10
+
+typedef struct _OBJECT_TYPE_INITIALIZER {
+    USHORT Length;                          // 0x00
+    UCHAR  ObjectTypeFlags;                 // 0x02
+    UCHAR  Padding0;                        // 0x03
+    ULONG  ObjectTypeCode;                  // 0x04
+    ULONG  InvalidAttributes;               // 0x08
+    GENERIC_MAPPING_FLAT GenericMapping;    // 0x0c
+    ULONG  ValidAccessMask;                 // 0x1c
+    ULONG  RetainAccess;                    // 0x20
+    ULONG  PoolType;                        // 0x24
+    ULONG  DefaultPagedPoolCharge;          // 0x28
+    ULONG  DefaultNonPagedPoolCharge;       // 0x2c
+    PVOID  DumpProcedure;                   // 0x30
+    PVOID  OpenProcedure;                   // 0x38
+    PVOID  CloseProcedure;                  // 0x40
+    PVOID  DeleteProcedure;                 // 0x48
+    PVOID  ParseProcedure;                  // 0x50
+    PVOID  SecurityProcedure;               // 0x58
+    PVOID  QueryNameProcedure;              // 0x60
+    PVOID  OkayToCloseProcedure;            // 0x68
+} OBJECT_TYPE_INITIALIZER, *POBJECT_TYPE_INITIALIZER;   // size 0x70
+
+typedef struct _OBJECT_TYPE {
+    LIST_ENTRY TypeList;                    // 0x00
+    UNICODE_STRING Name;                    // 0x10
+    PVOID   DefaultObject;                  // 0x20
+    UCHAR   Index;                          // 0x28
+    UCHAR   IndexPadding[3];                // 0x29
+    ULONG   TotalNumberOfObjects;           // 0x2c
+    ULONG   TotalNumberOfHandles;           // 0x30
+    ULONG   HighWaterNumberOfObjects;       // 0x34
+    ULONG   HighWaterNumberOfHandles;       // 0x38
+    ULONG   Padding0;                       // 0x3c
+    OBJECT_TYPE_INITIALIZER TypeInfo;       // 0x40
+    ULONG64 TypeLock;                       // 0xb0
+    ULONG   Key;                            // 0xb8
+    ULONG   Padding1;                       // 0xbc
+    LIST_ENTRY CallbackList;                // 0xc0
+} OBJECT_TYPE, *POBJECT_TYPE;               // size 0xD0
+
+#pragma pack(pop)
 
 // HANDLE_TABLE* PspCidTable;
 ULONG64 PspCidTable;
