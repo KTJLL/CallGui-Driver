@@ -250,7 +250,7 @@ NTSTATUS DispatchQueryObjectCallbacks(PVOID outputBuffer, ULONG outputLength, PI
 	if (outputLength < Size){
 		return STATUS_BUFFER_TOO_SMALL;
 	}
-	pOinf->numberOfCallbacks = CallbackCount;
+	pOinf->numberOfCallbacks = (ULONG64)CallbackCount;
 	
 	do{
 		if (!pProcessObCallBack || !MmIsAddressValid(pProcessObCallBack)){
