@@ -6,6 +6,8 @@
 
 #include "define.h"
 
+PDRIVER_OBJECT gDriverObject;
+
 //#define OB_PREOP_SUCCESS 0
 //#define OB_PREOP_DISALLOW 1
 
@@ -25,7 +27,8 @@ enum {
 	GET_KISERVICETABLE_BASE_IOCTL_BASE, 
 	QUERY_SSSDT_DATA_IOCTL_BASE, 
 	QUERY_OBJECT_TYPE_IOCTL_BASE, 
-	QUERY_OBJECT_TYPE_CALLBACK_IOCTL_BASE
+	QUERY_OBJECT_TYPE_CALLBACK_IOCTL_BASE, 
+	QUERY_DRIVERS_INFORMATION_IOCTL_BASE
 };
 
 /*
@@ -59,6 +62,7 @@ enum {
 #define CTL_CODE_QUERY_SSSDT_DATA CTL_CODE(FILE_DEVICE_UNKNOWN, QUERY_SSSDT_DATA_IOCTL_BASE, METHOD_BUFFERED, FILE_ANY_ACCESS)
 #define CTL_CODE_QUERY_OBJECT_TYPE_DATA CTL_CODE(FILE_DEVICE_UNKNOWN, QUERY_OBJECT_TYPE_IOCTL_BASE, METHOD_BUFFERED, FILE_ANY_ACCESS)
 #define CTL_CODE_QUERY_OBJECT_TYPE_CALLBACK CTL_CODE(FILE_DEVICE_UNKNOWN, QUERY_OBJECT_TYPE_CALLBACK_IOCTL_BASE, METHOD_BUFFERED, FILE_ANY_ACCESS)
+#define CTL_CODE_QUERY_DRIVER_INFORMATION CTL_CODE(FILE_DEVICE_UNKNOWN, QUERY_DRIVERS_INFORMATION_IOCTL_BASE, METHOD_BUFFERED, FILE_ANY_ACCESS)
 
 //NTSYSAPI PVOID PsGetThreadTeb(PETHREAD Thread);
 //NTSYSAPI KPRIORITY PsGetThreadBasePriority(PETHREAD Thread);
@@ -216,6 +220,75 @@ void EnumPspCidTable(){
 		default:
 			return;
 	}
+}
+
+NTSTATUS DispatchQueryDrivers(PVOID outputBuffer, ULONG outputLength, PIRP Irp, PDRIVER_OBJECT DriverObject){
+	if(!outputBuffer){
+		return STATUS_INVALID_USER_BUFFER;
+	}
+	
+	if (!outputLength){
+		return STATUS_BUFFER_TOO_SMALL;
+	}
+
+	PLDR_DATA_TABLE_ENTRY_KERNEL ldte = (PLDR_DATA_TABLE_ENTRY_KERNEL)DriverObject->DriverSection;
+	if(!ldte){
+		return STATUS_UNSUCCESSFUL;
+	}
+	
+	LIST_ENTRY *head, *cur;
+	head = &ldte->InLoadOrderLinks;
+	cur = head->Flink;
+
+	ULONG DriverCount = 0;
+	
+	while(1){
+		ldte = CONTAINING_RECORD(cur, LDR_DATA_TABLE_ENTRY_KERNEL, InLoadOrderLinks);
+		if (!ldte || !ldte->BaseDllName.Buffer || ldte->BaseDllName.Length == 0){
+			cur = cur->Flink;
+			continue;
+		}
+
+		DriverCount ++;
+		
+		if(cur == head){
+			break;
+		}
+		cur = cur->Flink;
+	}
+
+	SIZE_T size = sizeof(QUERY_DRIVERS_INFORMATION) + (DriverCount - 1)*sizeof(DRIVER_INFORMATION);
+	if (outputLength < size){
+		return STATUS_BUFFER_TOO_SMALL;
+	}
+	PQUERY_DRIVERS_INFORMATION pQinf = (PQUERY_DRIVERS_INFORMATION)ExAllocatePoolWithTag(PagedPool, size, 'QDif');
+	head = &ldte->InLoadOrderLinks;
+	cur = head->Flink;
+
+	pQinf->numberOfDrivers = (ULONG64)DriverCount;
+
+	for (int i=0;i<DriverCount;i++){
+		ldte = CONTAINING_RECORD(cur, LDR_DATA_TABLE_ENTRY_KERNEL, InLoadOrderLinks);
+		if (!ldte || !ldte->BaseDllName.Buffer || ldte->BaseDllName.Length == 0){
+			cur = cur->Flink;
+			continue;
+		}
+
+		pQinf->infos[i].Base = (ULONG64)ldte->DllBase;
+		pQinf->infos[i].Size = ldte->SizeOfImage;
+		wcsncpy(pQinf->infos[i].Name, ldte->BaseDllName.Buffer, min(24, ldte->BaseDllName.Length));
+		
+		if(cur == head){
+			break;
+		}
+		cur = cur->Flink;
+	}
+
+	Irp->IoStatus.Information = size;
+	memcpy(outputBuffer, pQinf, size);
+	
+	ExFreePoolWithTag(pQinf, 'QDif');
+	return STATUS_SUCCESS;
 }
 
 NTSTATUS DispatchQueryObjectCallbacks(PVOID outputBuffer, ULONG outputLength, PIRP Irp){	
@@ -1263,6 +1336,10 @@ NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp){
 			status = DispatchQueryObjectCallbacks(outputBuffer, outputLength, Irp);
 			break;
 		}
+		case CTL_CODE_QUERY_DRIVER_INFORMATION: {
+			status = DispatchQueryDrivers(outputBuffer, outputLength, Irp, gDriverObject);
+			break;
+		}
 		default:{
 			status = STATUS_INVALID_DEVICE_REQUEST;
 		}
@@ -1703,6 +1780,8 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath) 
 	}
 	
 	//EnumPspCidTable();
+
+	gDriverObject = DriverObject;
 	
 	return STATUS_SUCCESS;
 }
